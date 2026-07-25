@@ -158,6 +158,7 @@ func (r *PaymentRepositoryImpl) createOnce(payment *entities.Payment) (err error
 	}
 
 	payment.LastModified = uint(time.Now().Unix())
+	payment.DocType = "PV"
 
 	total := 0.0
 	for i := range payment.Details {
@@ -220,6 +221,9 @@ func (r *PaymentRepositoryImpl) createGLTrans(
 		DocKey:       *nextDocKey,
 		GLTransID:    int64(payment.GLTransID),
 		Code:         code,
+		DocDate:      payment.DocDate,
+		PostDate:     payment.DocDate,
+		TaxDate:      payment.DocDate,
 		Area:         payment.Area,
 		Agent:        payment.Agent,
 		Project:      payment.Project,

@@ -12,13 +12,14 @@ import (
 )
 
 type AppContainer struct {
-	StockItemHandler      *handlers.StockItemHandler
-	StockItemPriceHandler *handlers.StockItemPriceHandler
-	GLAccHandler          *handlers.GLAccHandler
-	PaymentMethodHandler  *handlers.PaymentMethodHandler
-	ProjectHandler        *handlers.ProjectHandler
-	PaymentVoucherHandler *handlers.PaymentVoucherHandler
-	PaymentHandler        *handlers.PaymentHandler
+	StockItemHandler       *handlers.StockItemHandler
+	StockItemPriceHandler  *handlers.StockItemPriceHandler
+	GLAccHandler           *handlers.GLAccHandler
+	PaymentMethodHandler   *handlers.PaymentMethodHandler
+	ProjectHandler         *handlers.ProjectHandler
+	PaymentVoucherHandler  *handlers.PaymentVoucherHandler
+	PaymentHandler         *handlers.PaymentHandler
+	BulkPriceUpdateHandler *handlers.BulkPriceUpdateHandler
 }
 
 func NewAppContainer(db *gorm.DB, cfg *config.Config) *AppContainer {
@@ -51,13 +52,17 @@ func NewAppContainer(db *gorm.DB, cfg *config.Config) *AppContainer {
 	paymentUsecase := usecases.NewPaymentUseCase(paymentRepo)
 	paymentHandler := handlers.NewPaymentHandler(paymentUsecase)
 
+	bulkPriceUpdateUsecase := usecases.NewBulkPriceUpdateService(stockItemPriceUsecase)
+	bulkPriceUpdateHandler := handlers.NewBulkPriceUpdateHandler(bulkPriceUpdateUsecase)
+
 	return &AppContainer{
-		StockItemHandler:      stockItemHandler,
-		StockItemPriceHandler: stockItemPriceHandler,
-		GLAccHandler:          glAccHandler,
-		PaymentMethodHandler:  paymentMethodHandler,
-		ProjectHandler:        projectHandler,
-		PaymentVoucherHandler: paymentVoucherHandler,
-		PaymentHandler:        paymentHandler,
+		StockItemHandler:       stockItemHandler,
+		StockItemPriceHandler:  stockItemPriceHandler,
+		GLAccHandler:           glAccHandler,
+		PaymentMethodHandler:   paymentMethodHandler,
+		ProjectHandler:         projectHandler,
+		PaymentVoucherHandler:  paymentVoucherHandler,
+		PaymentHandler:         paymentHandler,
+		BulkPriceUpdateHandler: bulkPriceUpdateHandler,
 	}
 }
