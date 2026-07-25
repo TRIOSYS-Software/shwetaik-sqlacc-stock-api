@@ -10,6 +10,8 @@ type PaymentDetail struct {
 	Code           string  `json:"code" gorm:"column:CODE;not null"`
 	Description    *string `json:"description,omitempty" gorm:"column:DESCRIPTION"`
 	TaxInclusive   bool    `json:"tax_inclusive" gorm:"column:TAXINCLUSIVE"`
+	TaxAmt         float64 `json:"tax_amt" gorm:"column:TAXAMT"`
+	LocalTaxAmt    float64 `json:"local_tax_amt" gorm:"column:LOCALTAXAMT"`
 	Amount         float64 `json:"amount" gorm:"column:AMOUNT"`
 	LocalAmount    float64 `json:"localamount" gorm:"column:LOCALAMOUNT"`
 	CurrencyCode   string  `json:"currencycode" gorm:"column:CURRENCYCODE"`

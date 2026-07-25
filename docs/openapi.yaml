@@ -401,6 +401,73 @@ paths:
         "500":
           $ref: "#/components/responses/Error"
 
+  /stock-items/prices/bulk:
+    post:
+      tags: [Stock Item Prices]
+      summary: Bulk stock item price update (async)
+      description: >
+        Accepts a list of stock items to price-update. The vendor API has no
+        bulk endpoint — every item is one PUT /stockitem/{dockey} call on
+        their side — so this doesn't process synchronously. The item list is
+        split into batches of 100 and run as background jobs; the response
+        returns immediately with one job per batch. A single concurrency
+        limit (currently 8) is shared across every job this service is
+        running, not per job, so a very large request can't multiply into
+        thousands of simultaneous vendor calls. Poll each job's status via
+        GET /stock-items/prices/bulk/{jobId}. Job state is in-memory only —
+        it does not survive a server restart.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BulkPriceUpdateRequest" }
+      responses:
+        "202":
+          description: Accepted — batch jobs created and running in the background
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/BulkPriceUpdateAccepted" }
+        "400":
+          description: Validation error (empty items, too many items, or a missing code)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /stock-items/prices/bulk/{jobId}:
+    get:
+      tags: [Stock Item Prices]
+      summary: Get bulk price update job status
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/BulkPriceUpdateStatus" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Unknown job ID
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
 webhooks:
   itemUpdated:
     post:
@@ -660,3 +727,54 @@ components:
         details:
           type: array
           items: { $ref: "#/components/schemas/PaymentDetailResponse" }
+
+    BulkPriceUpdateItem:
+      type: object
+      properties:
+        code: { type: string }
+        prices:
+          type: array
+          items: { $ref: "#/components/schemas/StockItemPriceItem" }
+      required: [code, prices]
+
+    BulkPriceUpdateRequest:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/BulkPriceUpdateItem" }
+      required: [items]
+
+    BulkPriceUpdateJobSummary:
+      type: object
+      properties:
+        job_id: { type: string }
+        item_count: { type: integer }
+
+    BulkPriceUpdateAccepted:
+      type: object
+      properties:
+        jobs:
+          type: array
+          items: { $ref: "#/components/schemas/BulkPriceUpdateJobSummary" }
+        total_items: { type: integer }
+
+    BulkPriceUpdateItemResult:
+      type: object
+      properties:
+        code: { type: string }
+        status: { type: string, enum: [pending, succeeded, failed] }
+        error: { type: string, nullable: true }
+
+    BulkPriceUpdateStatus:
+      type: object
+      properties:
+        job_id: { type: string }
+        status: { type: string, enum: [running, completed] }
+        total: { type: integer }
+        succeeded: { type: integer }
+        failed: { type: integer }
+        pending: { type: integer }
+        results:
+          type: array
+          items: { $ref: "#/components/schemas/BulkPriceUpdateItemResult" }
