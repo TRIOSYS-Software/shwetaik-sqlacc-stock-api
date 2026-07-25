@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"shwetaik-sqlacc-stock-api/internal/domain/entities"
@@ -83,31 +84,95 @@ func isKeyCollision(err error) bool {
 }
 
 func (r *PaymentRepositoryImpl) createOnce(payment *entities.Payment) (err error) {
-	tx := r.db.Begin()
-	defer func() {
-		if rec := recover(); rec != nil {
-			tx.Rollback()
-			err = fmt.Errorf("payment create: recovered from panic: %v", rec)
-		}
+	// The four lookups below (current-minimum keys in GL_CB/GL_CBDTL/
+	// GL_TRANS, plus the payment method) don't depend on each other, so
+	// they run concurrently on the plain connection pool rather than
+	// sequentially on a transaction — a single *gorm.DB transaction is
+	// bound to one connection and isn't safe for concurrent goroutine use,
+	// but the pool is. Running them before opening the write transaction
+	// doesn't add a new race: the "read current min, then insert one less"
+	// pattern is already racy against concurrent requests (that's what the
+	// retry loop in Create is for) — finishing all four reads in parallel
+	// only shrinks that window versus doing them sequentially. Each
+	// goroutine has its own recover(): an unrecovered panic in a goroutine
+	// crashes the whole process, not just this request, so the outer
+	// recover() further down (which only covers this function's own
+	// goroutine) isn't enough on its own.
+	var firstPayment entities.Payment
+	var firstDetail entities.PaymentDetail
+	var firstGLTrans entities.GLTrans
+	var paymentMethod *entities.PaymentMethod
+	var errPayment, errDetail, errGLTrans, errMethod error
+
+	var wg sync.WaitGroup
+	wg.Add(4)
+
+	// Select only the columns actually read below — GL_CB carries BLOB
+	// columns (ATTACHMENTS, NOTE); a bare SELECT * drags those across the
+	// wire for no reason, the same cost that made the stock-item queries
+	// slow before column-trimming fixed it there.
+	go func() {
+		defer wg.Done()
+		defer func() {
+			if rec := recover(); rec != nil {
+				errPayment = fmt.Errorf("payment create: recovered from panic reading GL_CB: %v", rec)
+			}
+		}()
+		errPayment = r.db.Select("DOCKEY", "GLTRANSID").First(&firstPayment).Error
 	}()
 
-	var firstPayment entities.Payment
-	if err := tx.First(&firstPayment).Error; err != nil && err != gorm.ErrRecordNotFound {
-		tx.Rollback()
-		return err
+	go func() {
+		defer wg.Done()
+		defer func() {
+			if rec := recover(); rec != nil {
+				errDetail = fmt.Errorf("payment create: recovered from panic reading GL_CBDTL: %v", rec)
+			}
+		}()
+		errDetail = r.db.Select("DTLKEY").First(&firstDetail).Error
+	}()
+
+	go func() {
+		defer wg.Done()
+		defer func() {
+			if rec := recover(); rec != nil {
+				errGLTrans = fmt.Errorf("payment create: recovered from panic reading GL_TRANS: %v", rec)
+			}
+		}()
+		// GL_TRANS has a composite primary key (DocKey, GLTransID); GORM's
+		// default First() ordering picks GLTransID (tagged autoIncrement)
+		// instead of DocKey, which is the column we actually need the
+		// minimum of. An explicit Order pins this to the right column
+		// regardless of how the dialect resolves the composite key default.
+		errGLTrans = r.db.Select("DOCKEY").Order("DOCKEY ASC").First(&firstGLTrans).Error
+	}()
+
+	go func() {
+		defer wg.Done()
+		defer func() {
+			if rec := recover(); rec != nil {
+				errMethod = fmt.Errorf("payment create: recovered from panic reading PMMETHOD: %v", rec)
+			}
+		}()
+		// Matches the reference implementation: the payment-method lookup
+		// runs on the plain connection, not the transaction.
+		paymentMethod, errMethod = r.paymentMethodRepo.GetPaymentMethodByCode(payment.PaymentMethod)
+	}()
+
+	wg.Wait()
+
+	if errPayment != nil && errPayment != gorm.ErrRecordNotFound {
+		return errPayment
+	}
+	if errDetail != nil && errDetail != gorm.ErrRecordNotFound {
+		return errDetail
+	}
+	if errGLTrans != nil && errGLTrans != gorm.ErrRecordNotFound {
+		return errGLTrans
+	}
+	if errMethod != nil {
+		return errMethod
 	}
 
-	var firstDetail entities.PaymentDetail
-	if err := tx.First(&firstDetail).Error; err != nil && err != gorm.ErrRecordNotFound {
-		tx.Rollback()
-		return err
-	}
-
-	var firstGLTrans entities.GLTrans
-	if err := tx.First(&firstGLTrans).Error; err != nil && err != gorm.ErrRecordNotFound {
-		tx.Rollback()
-		return err
-	}
 	// nextGLTransDocKey tracks the next negative GL_TRANS.DOCKEY to use.
 	// Re-derived once here instead of re-querying inside createGLTrans for
 	// every row: within this one transaction nothing else can insert
@@ -119,13 +184,6 @@ func (r *PaymentRepositoryImpl) createOnce(payment *entities.Payment) (err error
 		nextGLTransDocKey = newRecordSeed
 	}
 
-	// Matches the reference implementation: the payment-method lookup runs
-	// on the plain connection, not the transaction.
-	paymentMethod, err := r.paymentMethodRepo.GetPaymentMethodByCode(payment.PaymentMethod)
-	if err != nil {
-		tx.Rollback()
-		return err
-	}
 	currencyCode := ""
 	if paymentMethod.CurrencyCode != nil {
 		currencyCode = *paymentMethod.CurrencyCode
@@ -134,6 +192,14 @@ func (r *PaymentRepositoryImpl) createOnce(payment *entities.Payment) (err error
 	if paymentMethod.Journal != nil {
 		journal = *paymentMethod.Journal
 	}
+
+	tx := r.db.Begin()
+	defer func() {
+		if rec := recover(); rec != nil {
+			tx.Rollback()
+			err = fmt.Errorf("payment create: recovered from panic: %v", rec)
+		}
+	}()
 
 	var currencyRate float64
 	if err := tx.Raw("SELECT BUYINGRATE FROM CURRENCY WHERE CODE = ?", currencyCode).Scan(&currencyRate).Error; err != nil {
