@@ -100,3 +100,73 @@ func extractCustomerPrices(code string, vendorResponse map[string]any) []dto.Sto
 	}
 	return response
 }
+
+// PutStockItemPricesBulkDirect writes price lines for many stock items in
+// one call, each code independent of the others: a failure on one code is
+// recorded in that code's result and does not affect any other code's
+// write (each goes through its own transaction via putStockItemPricesDirect).
+func (u StockItemPriceUseCase) PutStockItemPricesBulkDirect(items []dto.BulkStockItemPricesItem) []dto.BulkStockItemPricesResult {
+	results := make([]dto.BulkStockItemPricesResult, 0, len(items))
+	for _, item := range items {
+		prices, err := u.putStockItemPricesDirect(item.Code, item.Prices)
+		if err != nil {
+			results = append(results, dto.BulkStockItemPricesResult{
+				Code:   item.Code,
+				Status: "error",
+				Error:  err.Error(),
+			})
+			continue
+		}
+		results = append(results, dto.BulkStockItemPricesResult{
+			Code:   item.Code,
+			Status: "ok",
+			Prices: prices,
+		})
+	}
+	return results
+}
+
+// putStockItemPricesDirect creates or updates each price line directly
+// against ST_ITEM_PRICE (no vendor API call). Unlike PutStockItemPrices,
+// this is not a replace: a line omitted from items is left untouched in
+// the DB rather than deleted. A line with no dtlkey is created as new
+// (with a freshly allocated negative key and the next SEQ for this
+// code+tagtype); a line with a dtlkey updates the existing row with that
+// key, returning a ValidationError if no such row exists.
+func (u StockItemPriceUseCase) putStockItemPricesDirect(code string, items []dto.StockItemPriceItem) ([]dto.StockItemPriceResponse, error) {
+	entityItems := make([]entities.STItemPrice, 0, len(items))
+	for i, item := range items {
+		if item.UOM == "" {
+			return nil, newValidationError("items[%d].uom is required", i)
+		}
+		priceTag := item.PriceTag
+		entity := entities.STItemPrice{
+			UOM:        item.UOM,
+			PriceTag:   &priceTag,
+			Qty:        item.Qty,
+			StockValue: item.StockValue,
+		}
+		if item.DtlKey != nil {
+			entity.DtlKey = *item.DtlKey
+		}
+		entityItems = append(entityItems, entity)
+	}
+
+	result, err := u.repo.PutStockItemPrices(code, "C", entityItems)
+	if err != nil {
+		return nil, err
+	}
+
+	response := make([]dto.StockItemPriceResponse, 0, len(result))
+	for _, item := range result {
+		response = append(response, dto.StockItemPriceResponse{
+			DtlKey:     item.DtlKey,
+			Code:       item.Code,
+			PriceTag:   item.PriceTag,
+			UOM:        item.UOM,
+			Qty:        item.Qty,
+			StockValue: item.StockValue,
+		})
+	}
+	return response, nil
+}

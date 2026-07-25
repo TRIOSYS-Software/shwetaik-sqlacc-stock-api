@@ -30,7 +30,7 @@ func SetupRoutes(app *fiber.App, container *container.AppContainer) {
 	initProjectRoutes(api, container.ProjectHandler)
 	initPaymentVoucherRoutes(api, container.PaymentVoucherHandler)
 	initPaymentRoutes(api, container.PaymentHandler)
-	initBulkPriceUpdateRoutes(api, container.BulkPriceUpdateHandler)
+	// initBulkPriceUpdateRoutes(api, container.BulkPriceUpdateHandler)
 }
 
 func initStockItemRoutes(api fiber.Router, handler *handlers.StockItemHandler) {
@@ -44,6 +44,7 @@ func initStockItemPriceRoutes(api fiber.Router, handler *handlers.StockItemPrice
 	api.Get("/stock-items/:code/prices", handler.GetStockItemPricesByCode)
 	api.Get("/stock-items/:code/prices/:dtlKey", handler.GetStockItemPriceByDTLKey)
 	api.Put("/stock-items/:code/prices", handler.PutStockItemPrices)
+	api.Put("/stock-items/prices/bulk/direct", handler.PutStockItemPricesBulkDirect)
 }
 
 func initGLAccRoutes(api fiber.Router, handler *handlers.GLAccHandler) {
@@ -81,8 +82,8 @@ func initPaymentRoutes(api fiber.Router, handler *handlers.PaymentHandler) {
 // update path — the vendor API only accepts one item per call, so a large
 // request is split into background batch jobs instead of being processed
 // synchronously within the request.
-func initBulkPriceUpdateRoutes(api fiber.Router, handler *handlers.BulkPriceUpdateHandler) {
+// func initBulkPriceUpdateRoutes(api fiber.Router, handler *handlers.BulkPriceUpdateHandler) {
 
-	api.Post("/stock-items/prices/bulk", handler.CreateBulkPriceUpdate)
-	api.Get("/stock-items/prices/bulk/:jobId", handler.GetBulkPriceUpdateStatus)
-}
+// 	api.Post("/stock-items/prices/bulk", handler.CreateBulkPriceUpdate)
+// 	api.Get("/stock-items/prices/bulk/:jobId", handler.GetBulkPriceUpdateStatus)
+// }
