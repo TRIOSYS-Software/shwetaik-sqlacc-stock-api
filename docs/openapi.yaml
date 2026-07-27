@@ -131,8 +131,8 @@ paths:
         Writes through the vendor SQL Account API (not the database). This
         is a **true replace**, not a merge — the request must include every
         price line to keep, since any existing line omitted here is
-        dropped by the vendor. A line with no `dtlkey` is created as new; a
-        line with a `dtlkey` replaces the existing line with that key.
+        dropped by the vendor. A line with no `dtl_key` is created as new; a
+        line with a `dtl_key` replaces the existing line with that key.
       parameters:
         - name: code
           in: path
@@ -156,6 +156,55 @@ paths:
                       data:
                         type: array
                         items: { $ref: "#/components/schemas/StockItemPrice" }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Error"
+
+  /stock-items/prices/bulk/direct:
+    put:
+      tags: [Stock Item Prices]
+      summary: Create or update customer prices for many stock items at once (direct database write)
+      description: >
+        Writes directly into ST_ITEM_PRICE instead of calling the vendor
+        REST API — one code's price lines are independent of every other
+        code's in the same request, each going through its own database
+        transaction. This is **not** a replace: within a code, a price
+        line omitted from its `prices` array is left untouched in the
+        database rather than deleted — there is no way to delete a price
+        line through this endpoint. A line with no `dtl_key` is created as
+        new (a freshly allocated negative key, and the next SEQ for that
+        item); a line with a `dtl_key` updates the existing row with that
+        key — and only touches the fields actually sent: omitting
+        `price_tag`, `qty`, or `stock_value` on an update line leaves that
+        column as-is rather than clearing it (`uom` is always required and
+        always written). Any well-formed request responds 200 — check each
+        result entry's `status` to see whether that code's write succeeded
+        or failed; one code failing (e.g. an unknown `dtl_key`, a missing
+        `uom`, or an empty `prices` array) does not affect any other code in
+        the same request. A malformed request body still responds 400.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: "#/components/schemas/BulkStockItemPricesItem" }
+      responses:
+        "200":
+          description: OK — returns one result entry per requested code
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/BulkStockItemPricesResult" }
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -401,72 +450,78 @@ paths:
         "500":
           $ref: "#/components/responses/Error"
 
-  /stock-items/prices/bulk:
-    post:
-      tags: [Stock Item Prices]
-      summary: Bulk stock item price update (async)
-      description: >
-        Accepts a list of stock items to price-update. The vendor API has no
-        bulk endpoint — every item is one PUT /stockitem/{dockey} call on
-        their side — so this doesn't process synchronously. The item list is
-        split into batches of 100 and run as background jobs; the response
-        returns immediately with one job per batch. A single concurrency
-        limit (currently 8) is shared across every job this service is
-        running, not per job, so a very large request can't multiply into
-        thousands of simultaneous vendor calls. Poll each job's status via
-        GET /stock-items/prices/bulk/{jobId}. Job state is in-memory only —
-        it does not survive a server restart.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/BulkPriceUpdateRequest" }
-      responses:
-        "202":
-          description: Accepted — batch jobs created and running in the background
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessEnvelope"
-                  - type: object
-                    properties:
-                      data: { $ref: "#/components/schemas/BulkPriceUpdateAccepted" }
-        "400":
-          description: Validation error (empty items, too many items, or a missing code)
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
-        "401":
-          $ref: "#/components/responses/Unauthorized"
+  # Routes disabled — see the commented-out initBulkPriceUpdateRoutes in
+  # routes.go. Superseded by PUT /stock-items/prices/bulk/direct, which
+  # writes straight into ST_ITEM_PRICE instead of going through the vendor
+  # API's one-item-per-call REST endpoint, so there's no longer a need to
+  # split into background batch jobs. Left here (commented, not deleted) in
+  # case the vendor-backed path needs to come back.
+  # /stock-items/prices/bulk:
+  #   post:
+  #     tags: [Stock Item Prices]
+  #     summary: Bulk stock item price update (async)
+  #     description: >
+  #       Accepts a list of stock items to price-update. The vendor API has no
+  #       bulk endpoint — every item is one PUT /stockitem/{dockey} call on
+  #       their side — so this doesn't process synchronously. The item list is
+  #       split into batches of 100 and run as background jobs; the response
+  #       returns immediately with one job per batch. A single concurrency
+  #       limit (currently 8) is shared across every job this service is
+  #       running, not per job, so a very large request can't multiply into
+  #       thousands of simultaneous vendor calls. Poll each job's status via
+  #       GET /stock-items/prices/bulk/{jobId}. Job state is in-memory only —
+  #       it does not survive a server restart.
+  #     requestBody:
+  #       required: true
+  #       content:
+  #         application/json:
+  #           schema: { $ref: "#/components/schemas/BulkPriceUpdateRequest" }
+  #     responses:
+  #       "202":
+  #         description: Accepted — batch jobs created and running in the background
+  #         content:
+  #           application/json:
+  #             schema:
+  #               allOf:
+  #                 - $ref: "#/components/schemas/SuccessEnvelope"
+  #                 - type: object
+  #                   properties:
+  #                     data: { $ref: "#/components/schemas/BulkPriceUpdateAccepted" }
+  #       "400":
+  #         description: Validation error (empty items, too many items, or a missing code)
+  #         content:
+  #           application/json:
+  #             schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+  #       "401":
+  #         $ref: "#/components/responses/Unauthorized"
 
-  /stock-items/prices/bulk/{jobId}:
-    get:
-      tags: [Stock Item Prices]
-      summary: Get bulk price update job status
-      parameters:
-        - name: jobId
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessEnvelope"
-                  - type: object
-                    properties:
-                      data: { $ref: "#/components/schemas/BulkPriceUpdateStatus" }
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          description: Unknown job ID
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+  # /stock-items/prices/bulk/{jobId}:
+  #   get:
+  #     tags: [Stock Item Prices]
+  #     summary: Get bulk price update job status
+  #     parameters:
+  #       - name: jobId
+  #         in: path
+  #         required: true
+  #         schema: { type: string }
+  #     responses:
+  #       "200":
+  #         description: OK
+  #         content:
+  #           application/json:
+  #             schema:
+  #               allOf:
+  #                 - $ref: "#/components/schemas/SuccessEnvelope"
+  #                 - type: object
+  #                   properties:
+  #                     data: { $ref: "#/components/schemas/BulkPriceUpdateStatus" }
+  #       "401":
+  #         $ref: "#/components/responses/Unauthorized"
+  #       "404":
+  #         description: Unknown job ID
+  #         content:
+  #           application/json:
+  #             schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
 webhooks:
   itemUpdated:
@@ -625,16 +680,19 @@ components:
     StockItemPriceItem:
       type: object
       description: >
-        One line in a PUT /stock-items/{code}/prices request. Omit `dtlkey`
-        to create a new price line; include it to replace the existing
-        line with that key.
+        One line in a PUT /stock-items/{code}/prices (or bulk direct)
+        request. Omit `dtl_key` to create a new price line; include it to
+        update the existing line with that key. On the bulk direct endpoint
+        specifically, an update only touches the fields you actually send —
+        omitting `price_tag`, `qty`, or `stock_value` on an update leaves
+        that column as-is rather than clearing it. `uom` is always required.
       properties:
-        dtlkey: { type: integer, nullable: true }
-        price_tag: { type: string }
+        dtl_key: { type: integer, nullable: true }
+        price_tag: { type: string, nullable: true }
         uom: { type: string }
         qty: { type: number, format: double, nullable: true }
         stock_value: { type: number, format: double, nullable: true }
-      required: [price_tag, uom]
+      required: [uom]
 
     PutStockItemPricesRequest:
       type: object
@@ -643,6 +701,36 @@ components:
           type: array
           items: { $ref: "#/components/schemas/StockItemPriceItem" }
       required: [prices]
+
+    BulkStockItemPricesItem:
+      type: object
+      description: >
+        One stock item's worth of price lines within a
+        PUT /stock-items/prices/bulk/direct request (the request body is a
+        bare array of these). prices follows the same create-or-update
+        semantics as StockItemPriceItem — a line omitted here is left
+        untouched in the database, never deleted.
+      properties:
+        code: { type: string }
+        prices:
+          type: array
+          items: { $ref: "#/components/schemas/StockItemPriceItem" }
+      required: [code, prices]
+
+    BulkStockItemPricesResult:
+      type: object
+      description: >
+        One code's outcome from a PUT /stock-items/prices/bulk/direct
+        request. status is "ok" or "error"; prices is populated on success,
+        error is populated on failure.
+      properties:
+        code: { type: string }
+        status: { type: string, enum: [ok, error] }
+        prices:
+          type: array
+          items: { $ref: "#/components/schemas/StockItemPrice" }
+        error: { type: string, nullable: true }
+      required: [code, status]
 
     GLAccount:
       type: object

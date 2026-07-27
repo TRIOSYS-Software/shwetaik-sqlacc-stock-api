@@ -89,3 +89,19 @@ func (s *StockItemPriceHandler) PutStockItemPrices(c *fiber.Ctx) error {
 	}
 	return utils.SuccessResponse(c, "success", response)
 }
+
+// PutStockItemPricesBulkDirect creates or updates price lines for many
+// stock items in one request, directly against ST_ITEM_PRICE (no vendor API
+// call). Each code is independent: one code's failure is reported in that
+// code's result entry and does not affect the others. Like the (removed)
+// per-code direct endpoint it replaces, this never deletes anything omitted
+// from a code's price list — a line not included is simply left untouched.
+func (s *StockItemPriceHandler) PutStockItemPricesBulkDirect(c *fiber.Ctx) error {
+	var req []dto.BulkStockItemPricesItem
+	if err := c.BodyParser(&req); err != nil {
+		return utils.ErrorResponse(c, fiber.StatusBadRequest, err.Error())
+	}
+
+	response := s.usecase.PutStockItemPricesBulkDirect(req)
+	return utils.SuccessResponse(c, "success", response)
+}
