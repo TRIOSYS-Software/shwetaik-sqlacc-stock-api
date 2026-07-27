@@ -51,8 +51,12 @@ func (u StockItemPriceUseCase) PutStockItemPrices(ctx context.Context, code stri
 
 	priceLines := make([]map[string]any, 0, len(items))
 	for _, item := range items {
+		priceTag := ""
+		if item.PriceTag != nil {
+			priceTag = *item.PriceTag
+		}
 		line := map[string]any{
-			"pricetag":   item.PriceTag,
+			"pricetag":   priceTag,
 			"uom":        item.UOM,
 			"qty":        item.Qty,
 			"stockvalue": item.StockValue,
@@ -132,17 +136,22 @@ func (u StockItemPriceUseCase) PutStockItemPricesBulkDirect(items []dto.BulkStoc
 // the DB rather than deleted. A line with no dtlkey is created as new
 // (with a freshly allocated negative key and the next SEQ for this
 // code+tagtype); a line with a dtlkey updates the existing row with that
-// key, returning a ValidationError if no such row exists.
+// key, returning a ValidationError if no such row exists. On update, a nil
+// PriceTag/Qty/StockValue leaves that column as-is rather than clearing it —
+// only fields actually present in the request are written.
 func (u StockItemPriceUseCase) putStockItemPricesDirect(code string, items []dto.StockItemPriceItem) ([]dto.StockItemPriceResponse, error) {
+	if len(items) == 0 {
+		return nil, newValidationError("prices must not be empty")
+	}
+
 	entityItems := make([]entities.STItemPrice, 0, len(items))
 	for i, item := range items {
 		if item.UOM == "" {
 			return nil, newValidationError("items[%d].uom is required", i)
 		}
-		priceTag := item.PriceTag
 		entity := entities.STItemPrice{
 			UOM:        item.UOM,
-			PriceTag:   &priceTag,
+			PriceTag:   item.PriceTag,
 			Qty:        item.Qty,
 			StockValue: item.StockValue,
 		}

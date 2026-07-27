@@ -99,14 +99,23 @@ func (r *StockItemPriceRepositoryImpl) putStockItemPricesOnce(code string, tagTy
 		items[i].TagType = tagType
 
 		if items[i].DtlKey != 0 {
+			// UOM is always sent (required on every line, create or update).
+			// PriceTag/Qty/StockValue are only included when the caller
+			// actually set them — a nil value here means "not sent", so the
+			// existing column is left untouched rather than cleared.
+			updates := map[string]any{"UOM": items[i].UOM}
+			if items[i].PriceTag != nil {
+				updates["PRICETAG"] = items[i].PriceTag
+			}
+			if items[i].Qty != nil {
+				updates["QTY"] = items[i].Qty
+			}
+			if items[i].StockValue != nil {
+				updates["STOCKVALUE"] = items[i].StockValue
+			}
 			res := tx.Model(&entities.STItemPrice{}).
 				Where("CODE = ? AND TAGTYPE = ? AND DTLKEY = ?", code, tagType, items[i].DtlKey).
-				Updates(map[string]any{
-					"PRICETAG":   items[i].PriceTag,
-					"UOM":        items[i].UOM,
-					"QTY":        items[i].Qty,
-					"STOCKVALUE": items[i].StockValue,
-				})
+				Updates(updates)
 			if res.Error != nil {
 				tx.Rollback()
 				return nil, res.Error

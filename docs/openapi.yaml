@@ -177,10 +177,14 @@ paths:
         line through this endpoint. A line with no `dtl_key` is created as
         new (a freshly allocated negative key, and the next SEQ for that
         item); a line with a `dtl_key` updates the existing row with that
-        key. This always responds 200 — check each result entry's `status`
-        to see whether that code's write succeeded or failed; one code
-        failing (e.g. an unknown `dtl_key`, or a missing `uom`) does not
-        affect any other code in the same request.
+        key — and only touches the fields actually sent: omitting
+        `price_tag`, `qty`, or `stock_value` on an update line leaves that
+        column as-is rather than clearing it (`uom` is always required and
+        always written). Any well-formed request responds 200 — check each
+        result entry's `status` to see whether that code's write succeeded
+        or failed; one code failing (e.g. an unknown `dtl_key`, a missing
+        `uom`, or an empty `prices` array) does not affect any other code in
+        the same request. A malformed request body still responds 400.
       requestBody:
         required: true
         content:
@@ -678,14 +682,17 @@ components:
       description: >
         One line in a PUT /stock-items/{code}/prices (or bulk direct)
         request. Omit `dtl_key` to create a new price line; include it to
-        update/replace the existing line with that key.
+        update the existing line with that key. On the bulk direct endpoint
+        specifically, an update only touches the fields you actually send —
+        omitting `price_tag`, `qty`, or `stock_value` on an update leaves
+        that column as-is rather than clearing it. `uom` is always required.
       properties:
         dtl_key: { type: integer, nullable: true }
-        price_tag: { type: string }
+        price_tag: { type: string, nullable: true }
         uom: { type: string }
         qty: { type: number, format: double, nullable: true }
         stock_value: { type: number, format: double, nullable: true }
-      required: [price_tag, uom]
+      required: [uom]
 
     PutStockItemPricesRequest:
       type: object

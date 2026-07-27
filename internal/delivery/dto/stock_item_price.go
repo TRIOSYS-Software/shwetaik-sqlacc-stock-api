@@ -18,9 +18,13 @@ type StockItemBarcodeResponse struct {
 // StockItemPriceItem is one line in a PutStockItemPricesRequest. DtlKey
 // distinguishes create from update: nil (field omitted) means create a new
 // price line, a set value means replace the existing line with that dtlkey.
+// PriceTag is a pointer for the same reason: on a direct-DB update (see
+// PutStockItemPricesBulkDirect), an omitted PriceTag/Qty/StockValue leaves
+// that column untouched rather than overwriting it — nil is the only way to
+// tell "not sent" apart from "sent as empty/zero".
 type StockItemPriceItem struct {
 	DtlKey     *int     `json:"dtl_key,omitempty"`
-	PriceTag   string   `json:"price_tag"`
+	PriceTag   *string  `json:"price_tag,omitempty"`
 	UOM        string   `json:"uom"`
 	Qty        *float64 `json:"qty"`
 	StockValue *float64 `json:"stock_value"`
