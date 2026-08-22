@@ -20,6 +20,7 @@ type AppContainer struct {
 	PaymentVoucherHandler  *handlers.PaymentVoucherHandler
 	PaymentHandler         *handlers.PaymentHandler
 	BulkPriceUpdateHandler *handlers.BulkPriceUpdateHandler
+	CashSaleHandler        *handlers.CashSaleHandler
 }
 
 func NewAppContainer(db *gorm.DB, cfg *config.Config) *AppContainer {
@@ -55,6 +56,9 @@ func NewAppContainer(db *gorm.DB, cfg *config.Config) *AppContainer {
 	bulkPriceUpdateUsecase := usecases.NewBulkPriceUpdateService(stockItemPriceUsecase)
 	bulkPriceUpdateHandler := handlers.NewBulkPriceUpdateHandler(bulkPriceUpdateUsecase)
 
+	cashSaleUsecase := usecases.NewCashSaleUseCase(vendorAPIClient)
+	cashSaleHandler := handlers.NewCashSaleHandler(cashSaleUsecase)
+
 	return &AppContainer{
 		StockItemHandler:       stockItemHandler,
 		StockItemPriceHandler:  stockItemPriceHandler,
@@ -64,5 +68,6 @@ func NewAppContainer(db *gorm.DB, cfg *config.Config) *AppContainer {
 		PaymentVoucherHandler:  paymentVoucherHandler,
 		PaymentHandler:         paymentHandler,
 		BulkPriceUpdateHandler: bulkPriceUpdateHandler,
+		CashSaleHandler:        cashSaleHandler,
 	}
 }
