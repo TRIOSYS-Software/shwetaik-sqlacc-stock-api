@@ -30,6 +30,7 @@ func SetupRoutes(app *fiber.App, container *container.AppContainer) {
 	initProjectRoutes(api, container.ProjectHandler)
 	initPaymentVoucherRoutes(api, container.PaymentVoucherHandler)
 	initPaymentRoutes(api, container.PaymentHandler)
+	initCashSaleRoutes(api, container.CashSaleHandler)
 	// initBulkPriceUpdateRoutes(api, container.BulkPriceUpdateHandler)
 }
 
@@ -76,6 +77,11 @@ func initPaymentVoucherRoutes(api fiber.Router, handler *handlers.PaymentVoucher
 func initPaymentRoutes(api fiber.Router, handler *handlers.PaymentHandler) {
 
 	api.Post("/payment-vouchers/direct", handler.CreatePayment)
+}
+
+func initCashSaleRoutes(api fiber.Router, handler *handlers.CashSaleHandler) {
+
+	api.Post("/cashsales", handler.CreateCashSale)
 }
 
 // initBulkPriceUpdateRoutes registers the async bulk stock-item price

@@ -22,6 +22,7 @@ tags:
   - name: Payment Methods
   - name: Projects
   - name: Payment Vouchers
+  - name: Cash Sales
 
 paths:
   /stock-items:
@@ -450,6 +451,38 @@ paths:
         "500":
           $ref: "#/components/responses/Error"
 
+  /cashsales:
+    post:
+      tags: [Cash Sales]
+      summary: Create a cash sale
+      description: >
+        Writes through the vendor SQL Account API (not the database) —
+        POSTs to the vendor's `/cashsales` endpoint, signed with AWS SigV4.
+        This is a deliberately minimal subset of the vendor's full Cash
+        Sales schema (no customer address, tax, currency, or
+        e-invoice/IRBM/PEPPOL fields) — the vendor fills in/defaults
+        everything else. `dockey`/`docno` are assigned by the vendor.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CashSaleRequest" }
+      responses:
+        "200":
+          description: OK — raw response from the vendor API
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SuccessEnvelope" }
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "502":
+          description: Vendor API call failed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
   # Routes disabled — see the commented-out initBulkPriceUpdateRoutes in
   # routes.go. Superseded by PUT /stock-items/prices/bulk/direct, which
   # writes straight into ST_ITEM_PRICE instead of going through the vendor
@@ -794,6 +827,39 @@ components:
           type: array
           items: { $ref: "#/components/schemas/PaymentVoucherDetail" }
       required: [paymentmethod, docamt, sdsdocdetail]
+
+    CashSaleDetail:
+      type: object
+      description: >
+        A deliberately minimal subset of the vendor's Cash Sales line-item
+        fields — tax, discount, project, serial numbers, etc. are left to
+        vendor defaults.
+      properties:
+        itemcode: { type: string }
+        location: { type: string }
+        qty: { type: number, format: double }
+        uom: { type: string }
+        unitprice: { type: number, format: double }
+      required: [itemcode, qty, uom, unitprice]
+
+    CashSaleRequest:
+      type: object
+      description: >
+        A deliberately minimal subset of the vendor's full Cash Sales
+        create fields — no customer address, tax, currency, or
+        e-invoice/IRBM/PEPPOL fields.
+      properties:
+        docdate: { type: string, format: date }
+        postdate: { type: string, format: date }
+        code:
+          type: string
+          description: Customer code.
+        description: { type: string }
+        cancelled: { type: boolean }
+        sdsdocdetail:
+          type: array
+          items: { $ref: "#/components/schemas/CashSaleDetail" }
+      required: [code, sdsdocdetail]
 
     PaymentDetailResponse:
       type: object
