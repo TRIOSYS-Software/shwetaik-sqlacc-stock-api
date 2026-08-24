@@ -29,6 +29,7 @@ func (u CashSaleUseCase) CreateCashSale(ctx context.Context, req dto.CashSaleReq
 			"qty":       detail.Qty,
 			"uom":       detail.UOM,
 			"unitprice": detail.UnitPrice,
+			"tax":       detail.Tax,
 		})
 	}
 	payload := map[string]any{

@@ -832,13 +832,14 @@ components:
       type: object
       description: >
         A deliberately minimal subset of the vendor's Cash Sales line-item
-        fields — tax, discount, project, serial numbers, etc. are left to
+        fields — discount, project, serial numbers, etc. are left to
         vendor defaults.
       properties:
         itemcode: { type: string }
         location: { type: string }
         qty: { type: number, format: double }
         uom: { type: string }
+        tax: { type: string, description: "Tax code for this line." }
         unitprice: { type: number, format: double }
       required: [itemcode, qty, uom, unitprice]
 
