@@ -456,12 +456,23 @@ paths:
       tags: [Cash Sales]
       summary: Create a cash sale
       description: >
-        Writes through the vendor SQL Account API (not the database) —
-        POSTs to the vendor's `/cashsales` endpoint, signed with AWS SigV4.
-        This is a deliberately minimal subset of the vendor's full Cash
-        Sales schema (no customer address, tax, currency, or
-        e-invoice/IRBM/PEPPOL fields) — the vendor fills in/defaults
-        everything else. `dockey`/`docno` are assigned by the vendor.
+        Writes through the vendor SQL Account API (not the database),
+        signed with AWS SigV4. This is a deliberately minimal subset of
+        the vendor's full Cash Sales schema (no customer address,
+        currency, or e-invoice/IRBM/PEPPOL fields) — the vendor fills
+        in/defaults everything else. `dockey`/`docno` are assigned by the
+        vendor.
+
+
+        A cash sale is always recorded as fully paid — there is no
+        partial-payment/deposit option. Under the hood this is two vendor
+        API calls: first POST /cashsales with just the line items (the
+        vendor computes tax and totals server-side), then PUT
+        /cashsales/{dockey} setting `p_paymentmethod` and
+        `p_amount`/`p_paidamount` to the vendor-computed total, marking it
+        paid. If the second call fails, the cash sale document already
+        exists in the vendor unpaid — the error response names its
+        `dockey` so it can be reconciled manually.
       requestBody:
         required: true
         content:
@@ -847,8 +858,10 @@ components:
       type: object
       description: >
         A deliberately minimal subset of the vendor's full Cash Sales
-        create fields — no customer address, tax, currency, or
-        e-invoice/IRBM/PEPPOL fields.
+        create fields — no customer address, currency, or
+        e-invoice/IRBM/PEPPOL fields. Always recorded as fully paid: the
+        paid amount is always the document's full total, not a value you
+        set here.
       properties:
         docdate: { type: string, format: date }
         postdate: { type: string, format: date }
@@ -857,10 +870,13 @@ components:
           description: Customer code.
         description: { type: string }
         cancelled: { type: boolean }
+        p_paymentmethod:
+          type: string
+          description: Payment method/GL account code that receives the payment (see GET /payment-methods).
         sdsdocdetail:
           type: array
           items: { $ref: "#/components/schemas/CashSaleDetail" }
-      required: [code, sdsdocdetail]
+      required: [code, p_paymentmethod, sdsdocdetail]
 
     PaymentDetailResponse:
       type: object

@@ -47,6 +47,10 @@ func (c *Client) CreateCashSale(ctx context.Context, payload map[string]any) (ma
 	return c.doSignedJSON(ctx, http.MethodPost, "/cashsales", payload)
 }
 
+func (c *Client) UpdateCashSale(ctx context.Context, dockey int, payload map[string]any) (map[string]any, error) {
+	return c.doSignedJSON(ctx, http.MethodPut, fmt.Sprintf("/cashsales/%d", dockey), payload)
+}
+
 func (c *Client) doSignedJSON(ctx context.Context, method, path string, payload map[string]any) (map[string]any, error) {
 	if c.baseURL == "" || c.accessKey == "" || c.secretKey == "" || c.region == "" || c.service == "" {
 		return nil, fmt.Errorf("sqlaccountapi: vendor API credentials are not configured")

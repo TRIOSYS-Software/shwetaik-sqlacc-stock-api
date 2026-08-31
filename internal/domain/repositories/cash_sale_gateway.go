@@ -7,4 +7,5 @@ import "context"
 // proxies to the vendor's own API rather than talking to Firebird directly.
 type CashSaleGateway interface {
 	CreateCashSale(ctx context.Context, payload map[string]any) (map[string]any, error)
+	UpdateCashSale(ctx context.Context, dockey int, payload map[string]any) (map[string]any, error)
 }
